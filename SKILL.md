@@ -16,6 +16,19 @@ supplied material.
 - Material files: `corpus-manifest.json`, `material.json`,
   `primary-material.json`, `secondary-material.json`, JATS XML
   (`secondary-publisher.xml`), PDFs, DOCX, plain text.
+- `corpus-manifest.json` lists each paper's DOI, authors, source hash and
+  license. `material.json` is the aggregate paragraph index;
+  `primary-material.json` preserves the original paper and
+  `secondary-material.json` is the added paper. The same paragraph can appear
+  in the aggregate and in the per-paper files; `index_materials.py` deduplicates
+  on `(source_id, paragraph_id)` and keeps one copy.
+- Root-level `doi`/`title`/`authors` belong to the first paper only. Never
+  propagate them to the second paper: use that record's own `doi`, `paper_id`
+  or `source_id`. The second paper's conditions, samples and numbers must not
+  be reported as the first paper's.
+- `secondary-publisher.xml` is the reference copy for inline math and
+  subscripts that were linearised in the paragraph index; consult it when a
+  quote or value looks ambiguous, and do not invent values it does not state.
 - PDFs are extracted with `pdftotext -layout`; a block ID `p<page>-<n>` is an
   extraction block, **not** the organiser's paragraph ID and not a citable
   original page. Prefer JATS `paragraph_id` when both exist.
@@ -42,7 +55,7 @@ Write `/app/output/result.json` with:
 - `edges[]` — `id, type (uses|compares|supports|contradicts|outperforms), source, target, conditions, evidence[]`
 - `merges[]` — `kept, merged[], basis, evidence[]`
 - `non_merges[]` — `a, b, reason`
-- `queries[]` — `id, question, result_nodes[], result_edges[], answer, evidence[]` (at least 3, actually executed)
+- `queries[]` — `id, question, command, result_nodes[], result_edges[], answer, evidence[]` (at least 3, actually executed by `finalize.py`)
 - `status` — `success | partial | unable`
 - `uncertainty[]`, `changes[]`
 

@@ -61,6 +61,7 @@ def collect_sources(input_dir: Path) -> dict:
                     "title": entry.get("title"),
                     "authors": entry.get("authors"),
                     "license": entry.get("license"),
+                    "sha256": entry.get("sha256") or entry.get("source_hash"),
                 }
     return sources
 
@@ -78,7 +79,8 @@ def manifest_id(value, sources):
 
 def walk_json(obj, source_hint, paragraphs, sources):
     if isinstance(obj, dict):
-        sid = obj.get("source_id") or obj.get("doi") or source_hint
+        sid = (obj.get("source_id") or obj.get("doi") or obj.get("paper_id")
+               or obj.get("document_id") or obj.get("doc_id") or source_hint)
         sid = manifest_id(sid, sources) if sid else sid
         if "paragraph_id" in obj and ("text" in obj or "content" in obj):
             pid = str(obj.get("paragraph_id"))
