@@ -1,0 +1,279 @@
+{
+  "case_id": "demo-case-01",
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "method",
+      "label": "method X",
+      "aliases": [
+        "X"
+      ],
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p1",
+          "quote": "use method X to measure metric M"
+        }
+      ]
+    },
+    {
+      "id": "n2",
+      "type": "method",
+      "label": "method Y",
+      "aliases": [],
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p2",
+          "quote": "Method X outperforms method Y by 12 percent"
+        }
+      ]
+    },
+    {
+      "id": "n3",
+      "type": "metric",
+      "label": "metric M",
+      "aliases": [
+        "M"
+      ],
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p1",
+          "quote": "measure metric M"
+        }
+      ]
+    },
+    {
+      "id": "n4",
+      "type": "material",
+      "label": "sample S",
+      "aliases": [],
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p1",
+          "quote": "on sample S at 300 K"
+        }
+      ]
+    },
+    {
+      "id": "n5",
+      "type": "material",
+      "label": "sample T",
+      "aliases": [],
+      "evidence": [
+        {
+          "source_id": "paper-b",
+          "paragraph_id": "pb-p1",
+          "quote": "apply method X to sample T at 500 K"
+        }
+      ]
+    },
+    {
+      "id": "n6",
+      "type": "conclusion",
+      "label": "low-temperature limit",
+      "aliases": [],
+      "evidence": [
+        {
+          "source_id": "paper-b",
+          "paragraph_id": "pb-p3",
+          "quote": "method X is limited to low temperature"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "type": "uses",
+      "source": "n1",
+      "target": "n3",
+      "conditions": "",
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p1",
+          "quote": "use method X to measure metric M"
+        }
+      ]
+    },
+    {
+      "id": "e2",
+      "type": "outperforms",
+      "source": "n1",
+      "target": "n2",
+      "conditions": "sample S, metric M, 300 K; 12 percent relative gain",
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p2",
+          "quote": "Method X outperforms method Y by 12 percent"
+        }
+      ]
+    },
+    {
+      "id": "e3",
+      "type": "uses",
+      "source": "n1",
+      "target": "n4",
+      "conditions": "300 K",
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p1",
+          "quote": "on sample S at 300 K"
+        }
+      ]
+    },
+    {
+      "id": "e4",
+      "type": "uses",
+      "source": "n1",
+      "target": "n5",
+      "conditions": "sample T, 500 K",
+      "evidence": [
+        {
+          "source_id": "paper-b",
+          "paragraph_id": "pb-p1",
+          "quote": "apply method X to sample T at 500 K"
+        }
+      ]
+    },
+    {
+      "id": "e5",
+      "type": "supports",
+      "source": "n5",
+      "target": "n6",
+      "conditions": "sample T, 500 K; failure is the supporting observation",
+      "evidence": [
+        {
+          "source_id": "paper-b",
+          "paragraph_id": "pb-p2",
+          "quote": "fails on sample T because of thermal drift"
+        }
+      ]
+    },
+    {
+      "id": "e6",
+      "type": "compares",
+      "source": "n4",
+      "target": "n5",
+      "conditions": "different papers, samples and temperatures; methodological comparison only",
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p1",
+          "quote": "on sample S at 300 K"
+        },
+        {
+          "source_id": "paper-b",
+          "paragraph_id": "pb-p1",
+          "quote": "apply method X to sample T at 500 K"
+        }
+      ]
+    }
+  ],
+  "merges": [],
+  "non_merges": [
+    {
+      "a": "n4",
+      "b": "n5",
+      "reason": "sample S and sample T are different physical samples measured in different papers at different temperatures; the shared method name does not make them the same object"
+    }
+  ],
+  "queries": [
+    {
+      "id": "q1",
+      "question": "Which metric does method X use?",
+      "command": "path n1 n3",
+      "result_nodes": [
+        "n1",
+        "n3"
+      ],
+      "result_edges": [
+        "e1"
+      ],
+      "answer": "method X measures metric M in paper A (pa-p1).",
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p1",
+          "quote": "use method X to measure metric M"
+        }
+      ],
+      "no_result": false,
+      "executed": true
+    },
+    {
+      "id": "q2",
+      "question": "Does method X outperform method Y, and under which conditions?",
+      "command": "path n1 n2",
+      "result_nodes": [
+        "n1",
+        "n2"
+      ],
+      "result_edges": [
+        "e2"
+      ],
+      "answer": "Yes on sample S and metric M, by 12 percent; paper B reports no comparison with method Y.",
+      "evidence": [
+        {
+          "source_id": "paper-a",
+          "paragraph_id": "pa-p2",
+          "quote": "Method X outperforms method Y by 12 percent"
+        }
+      ],
+      "no_result": false,
+      "executed": true
+    },
+    {
+      "id": "q3",
+      "question": "Is method X applicable to sample T?",
+      "command": "path n1 n6",
+      "result_nodes": [
+        "n1",
+        "n5",
+        "n6"
+      ],
+      "result_edges": [
+        "e4",
+        "e5"
+      ],
+      "answer": "Conditional: method X was applied to sample T at 500 K but failed due to thermal drift, and paper B concludes a low-temperature limit; applicability to sample T is not established.",
+      "evidence": [
+        {
+          "source_id": "paper-b",
+          "paragraph_id": "pb-p1",
+          "quote": "apply method X to sample T at 500 K"
+        },
+        {
+          "source_id": "paper-b",
+          "paragraph_id": "pb-p2",
+          "quote": "fails on sample T because of thermal drift"
+        }
+      ],
+      "no_result": false,
+      "executed": true
+    }
+  ],
+  "status": "success",
+  "uncertainty": [
+    "Metric M values are not reported; only a 12 percent relative gain on sample S is stated.",
+    "Paper B reports a failure at 500 K but no quantitative bound."
+  ],
+  "changes": [],
+  "stats": {
+    "nodes": 6,
+    "edges": 6,
+    "queries": 3,
+    "sources": [
+      "paper-a",
+      "paper-b"
+    ],
+    "evidence_items": 13
+  },
+  "example": true,
+  "note": "Synthetic local example only; not an official case answer."
+}

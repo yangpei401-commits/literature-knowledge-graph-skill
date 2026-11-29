@@ -1,0 +1,30 @@
+{
+  "case_id": "demo-case-01",
+  "task": "Compare how method X is used in two papers, bind every relation to evidence, and answer three queries.",
+  "materials": [
+    {
+      "source_id": "paper-a",
+      "doi": "10.5555/demo.a",
+      "title": "Demo Paper A: method X on sample S",
+      "authors": ["A. Author", "B. Author"],
+      "license": "CC-BY-4.0",
+      "paragraphs": [
+        {"paragraph_id": "pa-p1", "text": "We use method X to measure metric M on sample S at 300 K."},
+        {"paragraph_id": "pa-p2", "text": "Method X outperforms method Y by 12 percent on metric M for sample S."},
+        {"paragraph_id": "pa-p3", "text": "We conclude that method X is suitable for sample S at low temperature."}
+      ]
+    },
+    {
+      "source_id": "paper-b",
+      "doi": "10.5555/demo.b",
+      "title": "Demo Paper B: method X on sample T",
+      "authors": ["C. Author"],
+      "license": "CC-BY-4.0",
+      "paragraphs": [
+        {"paragraph_id": "pb-p1", "text": "We apply method X to sample T at 500 K."},
+        {"paragraph_id": "pb-p2", "text": "Method X fails on sample T because of thermal drift in the instrument."},
+        {"paragraph_id": "pb-p3", "text": "We conclude that method X is limited to low temperature conditions."}
+      ]
+    }
+  ]
+}
