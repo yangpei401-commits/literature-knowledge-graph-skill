@@ -25,6 +25,10 @@ CONCLUSION_PREFIX = re.compile(
 SENTENCE = re.compile(r"(?<=[。！？])\s*|(?<=[.!?])\s+")
 TOKEN_STOP = {"the", "a", "an", "this", "these", "for", "of", "and", "or"}
 METRIC_NAME = re.compile(r"\b(BLEU|F1|accuracy|perplexity|precision|recall|AUC|loss)\b", re.I)
+TASK = re.compile(r"\b(?i:task|benchmark|dataset)\s+([A-Z][A-Za-z0-9_-]*)")
+TASK_CN = re.compile(r"(?:任务|基准|数据集)\s*([A-Za-z][A-Za-z0-9_-]*|[一二三四五六七八九十]+)")
+NEGATIVE = re.compile(r"fail|limited|contradict|however|in contrast|not suitable|不适用|失败|受限|相反", re.I)
+COMPARE = re.compile(r"whereas|compared (?:with|to)|unlike|in contrast|相比|相比之下|与之相反", re.I)
 DIRECT_OUT = re.compile(
     r"\b([A-Z][A-Za-z0-9_-]*)\s+(?:outperforms?|surpasses|exceeds)\s+(?:the\s+)?([A-Z][A-Za-z0-9_-]*)")
 NAME_STOP = {"The", "This", "It", "We", "Our", "A", "An", "These", "Those"}
@@ -63,7 +67,8 @@ def main() -> int:
         nid = f"n{len(nodes) + 1}"
         nodes[key] = {"id": nid, "type": kind, "label": label, "aliases": [],
                       "evidence": [{"source_id": source_id,
-                                    "paragraph_id": paragraph_id, "quote": quote}]}
+                                    "paragraph_id": paragraph_id, "quote": quote,
+                                    "strength": "weak", "context": f"same paper: {source_id}"}]}
         by_label.setdefault(label.lower(), []).append(nodes[key])
         return nid
 
@@ -75,7 +80,8 @@ def main() -> int:
         edges.append({"id": f"e{len(edges) + 1}", "type": kind, "source": src,
                       "target": dst, "conditions": conditions,
                       "evidence": [{"source_id": source_id,
-                                    "paragraph_id": paragraph_id, "quote": quote}]})
+                                    "paragraph_id": paragraph_id, "quote": quote,
+                                    "strength": "weak", "context": f"same paper: {source_id}"}]})
 
     for para in index.get("paragraphs", []):
         sid, pid = str(para["source_id"]), str(para["paragraph_id"])
@@ -89,11 +95,15 @@ def main() -> int:
             methods = list(dict.fromkeys(m.strip() for m in methods if keep_match(m)))
             metrics = list(dict.fromkeys(m.strip() for m in metrics if keep_match(m)))
             samples = list(dict.fromkeys(s.strip() for s in samples if keep_match(s)))
+            tasks = [m.group(0) for m in TASK.finditer(sentence)]
+            tasks += [m.group(0) for m in TASK_CN.finditer(sentence)]
+            tasks = list(dict.fromkeys(t.strip() for t in tasks if keep_match(t)))
             metric_names = list(dict.fromkeys(m.group(0) for m in METRIC_NAME.finditer(sentence)))
             m_ids = [add_node("method", m, sid, pid, sentence) for m in methods]
             met_ids = [add_node("metric", m, sid, pid, sentence) for m in metrics]
             met_ids += [add_node("metric", m, sid, pid, sentence) for m in metric_names]
             sample_ids = [add_node("material", s, sid, pid, sentence) for s in samples]
+            task_ids = [add_node("task", t, sid, pid, sentence) for t in tasks]
 
             for m_id in m_ids:
                 for met_id in met_ids:
@@ -101,6 +111,12 @@ def main() -> int:
                 for sample_id in sample_ids:
                     add_edge("uses", m_id, sample_id, sentence, sid, pid,
                              conditions=f"same paper: {sid}")
+                for task_id in task_ids:
+                    add_edge("uses", m_id, task_id, sentence, sid, pid,
+                             conditions=f"same paper: {sid}")
+            if COMPARE.search(sentence) and len(m_ids) >= 2:
+                add_edge("compares", m_ids[0], m_ids[1], sentence, sid, pid,
+                         conditions=f"comparative wording; same paper: {sid}")
             for hit in DIRECT_OUT.finditer(sentence):
                 left, right = hit.group(1), hit.group(2)
                 if left in NAME_STOP or right in NAME_STOP or left == right:
@@ -115,8 +131,9 @@ def main() -> int:
             if CONCLUSION.search(sentence) and m_ids:
                 label = conclusion_label(sentence)
                 c_id = add_node("conclusion", label, sid, pid, sentence)
+                relation = "contradicts" if NEGATIVE.search(sentence) else "supports"
                 for m_id in m_ids:
-                    add_edge("supports", m_id, c_id, sentence, sid, pid,
+                    add_edge(relation, m_id, c_id, sentence, sid, pid,
                              conditions=f"rule-based link from wording; same paper: {sid}")
 
     for label, group in by_label.items():

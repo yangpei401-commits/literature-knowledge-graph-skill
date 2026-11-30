@@ -82,11 +82,17 @@ def walk_json(obj, source_hint, paragraphs, sources):
         sid = (obj.get("source_id") or obj.get("doi") or obj.get("paper_id")
                or obj.get("document_id") or obj.get("doc_id") or source_hint)
         sid = manifest_id(sid, sources) if sid else sid
-        if "paragraph_id" in obj and ("text" in obj or "content" in obj):
-            pid = str(obj.get("paragraph_id"))
-            text = norm(obj.get("text") or obj.get("content") or "")
+        paragraph_id = (obj.get("paragraph_id") or obj.get("paragraphId")
+                        or obj.get("pid"))
+        if not paragraph_id and obj.get("id") and ("text" in obj or "content" in obj):
+            paragraph_id = obj.get("id")
+        raw = obj.get("text") or obj.get("content") or obj.get("body") or ""
+        if paragraph_id and raw:
+            pid = str(paragraph_id)
+            text = norm(str(raw))
             if sid and pid and text:
-                paragraphs.append({"source_id": str(sid), "paragraph_id": pid, "text": text})
+                paragraphs.append({"source_id": str(sid), "paragraph_id": pid,
+                                   "text": text, "raw": str(raw)})
         if sid and ("title" in obj or "authors" in obj):
             sources.setdefault(str(sid), {"source_id": str(sid)})
             for key in ("doi", "title", "authors", "license"):
@@ -123,13 +129,31 @@ def parse_xml(path: Path, paragraphs, sources):
     sources.setdefault(sid, {"source_id": sid, "doi": doi, "title": title})
     count = 0
     for node in root.iter():
-        if xml_name(node.tag) == "p":
-            text = norm("".join(node.itertext()))
+        name = xml_name(node.tag)
+        if name in {"p", "list-item", "caption"}:
+            raw = "".join(node.itertext())
+            text = norm(raw)
             if not text:
                 continue
             count += 1
-            pid = node.get("id") or f"p{count}"
-            paragraphs.append({"source_id": sid, "paragraph_id": pid, "text": text})
+            pid = node.get("id") or f"{name}{count}"
+            paragraphs.append({"source_id": sid, "paragraph_id": pid,
+                               "text": text, "raw": raw})
+        elif name == "table-wrap":
+            table_id = node.get("id") or f"table{count + 1}"
+            row_no = 0
+            for row in node.iter():
+                if xml_name(row.tag) != "tr":
+                    continue
+                cells = [norm("".join(cell.itertext())) for cell in row
+                         if xml_name(cell.tag) in {"td", "th"}]
+                raw = " | ".join(cell for cell in cells if cell)
+                if not raw:
+                    continue
+                row_no += 1
+                paragraphs.append({"source_id": sid,
+                                   "paragraph_id": f"{table_id}-r{row_no}",
+                                   "text": norm(raw), "raw": raw})
 
 
 def parse_text(path: Path, paragraphs, sources):
@@ -137,7 +161,8 @@ def parse_text(path: Path, paragraphs, sources):
     sources.setdefault(sid, {"source_id": sid, "title": path.stem})
     blocks = [norm(b) for b in re.split(r"\n\s*\n", path.read_text(encoding="utf-8", errors="replace"))]
     for idx, block in enumerate(b for b in blocks if b):
-        paragraphs.append({"source_id": sid, "paragraph_id": f"p{idx}", "text": block})
+        paragraphs.append({"source_id": sid, "paragraph_id": f"p{idx}",
+                           "text": norm(block), "raw": block})
 
 
 def pdf_text(path: Path) -> str:
@@ -199,7 +224,7 @@ def ocr_pdf(path: Path, paragraphs, sources, workdir: Path) -> bool:
                 idx += 1
                 paragraphs.append({"source_id": sid,
                                    "paragraph_id": f"p{page_no}-ocr{idx}",
-                                   "text": body, "ocr": True})
+                                   "text": body, "raw": block, "ocr": True})
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f"INFO: {path.name}: OCR completed ({OCR_LANG})", file=sys.stderr)
@@ -223,11 +248,13 @@ def parse_docx(path: Path, paragraphs, sources):
     sources.setdefault(sid, {"source_id": sid, "title": path.stem})
     idx = 0
     for para in root.iter(f"{ns}p"):
-        text = norm("".join(node.text or "" for node in para.iter(f"{ns}t")))
+        raw = "".join(node.text or "" for node in para.iter(f"{ns}t"))
+        text = norm(raw)
         if len(text) < 2:
             continue
         idx += 1
-        paragraphs.append({"source_id": sid, "paragraph_id": f"p{idx}", "text": text})
+        paragraphs.append({"source_id": sid, "paragraph_id": f"p{idx}",
+                           "text": text, "raw": raw})
 
 
 def parse_pdf(path: Path, paragraphs, sources, workdir: Path):
@@ -274,7 +301,7 @@ def parse_pdf(path: Path, paragraphs, sources, workdir: Path):
             idx += 1
             paragraphs.append({"source_id": sid,
                                "paragraph_id": f"p{page_no}-{idx}",
-                               "text": body})
+                               "text": body, "raw": block})
 
 
 def main() -> int:
@@ -341,11 +368,12 @@ def main() -> int:
         elif suffix in (".txt", ".md"):
             parse_text(path, paragraphs, sources)
 
-    # de-duplicate on (source_id, paragraph_id), keeping the longest text
+    # de-duplicate on (source_id, paragraph_id); the aggregate material.json is
+    # read before per-paper files and JATS, so the organiser's index wins.
     merged = {}
     for rec in paragraphs:
         key = (rec["source_id"], rec["paragraph_id"])
-        if key not in merged or len(rec["text"]) > len(merged[key]["text"]):
+        if key not in merged:
             merged[key] = rec
     paragraphs = sorted(merged.values(), key=lambda r: (r["source_id"], r["paragraph_id"]))
     before = len(paragraphs)

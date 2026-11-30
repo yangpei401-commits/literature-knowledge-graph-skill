@@ -60,9 +60,25 @@ Write `/app/output/result.json` with:
 - `uncertainty[]`, `changes[]`
 
 Every `evidence` item is `{source_id, paragraph_id, quote}`. `quote` must be a
-verbatim substring of that paragraph. No evidence, no node or edge.
+verbatim substring of that paragraph. No evidence, no node or edge. Optional
+`strength` is `strong|moderate|weak|unverified`; `context` records sample,
+condition, dataset or model instance. `finalize.py` adds `quote_start/quote_end`
+when the quote is verbatim in the raw text, plus coverage and provenance.
+
+Status is mechanical: `unable` when no evidence-bound node can be produced;
+`partial` when nodes exist but relations, required fields or query coverage are
+incomplete; `success` only when the graph, required fields and at least three
+executed queries all pass validation. Never copy `assets/example` output into
+`/app/output`; it is an interface example, not a case answer.
 
 ## Workflow
+
+Decision order and budget: index once, read `task.md`, then spend the model
+requests on semantic extraction and cross-paper alignment. Use scripts for
+indexing, validation, query execution and packaging, not as a substitute for
+reading. Within the 64-request/900-second budget, save a valid partial draft
+before refining it. Do not call `src/reproduce.py` with the bundled example as
+an official case.
 
 Set the installed Skill directory once; never rely on the caller's cwd:
 
@@ -113,8 +129,11 @@ export SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
 9. Run the package check before handing the Skill over:
    ```bash
    python "$SKILL_DIR/scripts/check_package.py" --root "$SKILL_DIR"
+   python "$SKILL_DIR/scripts/preflight_package.py" --root "$SKILL_DIR"
    python "$SKILL_DIR/scripts/smoke_test.py"
    ```
+   Preflight rejects unsupported resource extensions, a missing top-level
+   `SKILL.md`, oversized files and prepared `results/result.json` answers.
    It verifies frontmatter, the 50-file/500KB/2MB limits, no symlinks or cache
    files, UTF-8 text, portable paths and script syntax.
 

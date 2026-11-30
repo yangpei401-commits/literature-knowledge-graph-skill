@@ -42,6 +42,11 @@ def ocr_keys(index):
             for rec in index.get("paragraphs", []) if rec.get("ocr")}
 
 
+def raw_map(index):
+    return {(str(rec["source_id"]), str(rec["paragraph_id"])): rec.get("raw")
+            for rec in index.get("paragraphs", [])}
+
+
 def required_fields(contract):
     """Accept a list of field names or an output_contract object."""
     if isinstance(contract, list):
@@ -59,7 +64,7 @@ def check_contract(result, required, errors):
             errors.append(f"output_contract: required field {field!r} is missing")
 
 
-def check_evidence(evidence, table, where, errors, ocr=()):
+def check_evidence(evidence, table, where, errors, ocr=(), raw=None):
     if not isinstance(evidence, list) or not evidence:
         errors.append(f"{where}: evidence must be a non-empty list")
         return
@@ -78,6 +83,15 @@ def check_evidence(evidence, table, where, errors, ocr=()):
             continue
         if key in ocr and ev.get("unverified_ocr") is not True:
             errors.append(f"{tag}: OCR-derived quote requires unverified_ocr=true")
+        strength = ev.get("strength")
+        if strength is not None and strength not in {"strong", "moderate", "weak", "unverified"}:
+            errors.append(f"{tag}: invalid evidence strength {strength!r}")
+        if raw is not None and ev.get("quote_start") is not None:
+            source = raw.get(key)
+            start, end = ev.get("quote_start"), ev.get("quote_end")
+            if not isinstance(source, str) or not isinstance(start, int) or not isinstance(end, int) \
+                    or source[start:end] != quote:
+                errors.append(f"{tag}: quote_start/quote_end do not match raw text")
         q = norm(str(quote))
         if len(q) < MIN_QUOTE:
             errors.append(f"{tag}: quote shorter than {MIN_QUOTE} chars")
@@ -90,6 +104,7 @@ def validate_document(result, index, required=()):
     check_contract(result, required, errors)
     table = index_map(index)
     ocr = ocr_keys(index)
+    raw = raw_map(index)
     known_paragraphs = set(table)
 
     case_id = str(result.get("case_id") or "").strip()
@@ -123,7 +138,7 @@ def validate_document(result, index, required=()):
             errors.append(f"{where} {nid}: bad type {node.get('type')!r}")
         if not str(node.get("label") or "").strip():
             errors.append(f"{where} {nid}: empty label")
-        check_evidence(node.get("evidence"), table, f"{where} {nid}", errors, ocr)
+        check_evidence(node.get("evidence"), table, f"{where} {nid}", errors, ocr, raw)
 
     edge_ids = {}
     for i, edge in enumerate(edges):
@@ -146,7 +161,7 @@ def validate_document(result, index, required=()):
                 errors.append(f"{where} {eid}: unknown endpoint {end!r}")
         if src == dst:
             errors.append(f"{where} {eid}: self-loop")
-        check_evidence(edge.get("evidence"), table, f"{where} {eid}", errors, ocr)
+        check_evidence(edge.get("evidence"), table, f"{where} {eid}", errors, ocr, raw)
 
         srcs = {str(ev.get("source_id")) for ev in edge.get("evidence") or []
                 if isinstance(ev, dict) and ev.get("source_id")}
@@ -163,7 +178,7 @@ def validate_document(result, index, required=()):
                 errors.append(f"{where}: unknown merged node {merged!r}")
         if not str((merge or {}).get("basis") or "").strip():
             errors.append(f"{where}: basis is required")
-        check_evidence((merge or {}).get("evidence"), table, where, errors, ocr)
+        check_evidence((merge or {}).get("evidence"), table, where, errors, ocr, raw)
 
     for i, item in enumerate(result.get("non_merges") or []):
         where = f"non_merges[{i}]"
@@ -213,7 +228,7 @@ def validate_document(result, index, required=()):
 
         needs_evidence = execution is None or not execution["no_result"]
         if needs_evidence:
-            check_evidence((query or {}).get("evidence"), table, where, errors, ocr)
+            check_evidence((query or {}).get("evidence"), table, where, errors, ocr, raw)
         answer_numbers = numbers(str((query or {}).get("answer") or ""))
         evidence_text = " ".join(str(ev.get("quote") or "")
                                  for ev in (query or {}).get("evidence") or []
@@ -264,5 +279,9 @@ def validate_document(result, index, required=()):
         str(s.get("source_id")) for s in index.get("sources", [])}
     if missing_sources:
         warnings.append(f"paragraph sources not listed in sources: {sorted(missing_sources)}")
+
+    missing_types = sorted(NODE_TYPES - {n.get("type") for n in nodes if isinstance(n, dict)})
+    if missing_types:
+        warnings.append(f"entity types not covered by this graph: {missing_types}")
 
     return errors, warnings

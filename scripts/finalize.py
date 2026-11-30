@@ -63,6 +63,54 @@ def mark_ocr_evidence(result, index):
         result["uncertainty"].append(note)
 
 
+def add_raw_offsets(result, index):
+    """Add character offsets when the evidence quote is verbatim in raw text."""
+    raw_map = {(str(p["source_id"]), str(p["paragraph_id"])): p.get("raw")
+               for p in index.get("paragraphs", [])}
+    for field in ("nodes", "edges", "merges", "queries"):
+        for item in result.get(field) or []:
+            for ev in item.get("evidence") or []:
+                raw = raw_map.get((str(ev.get("source_id")), str(ev.get("paragraph_id"))))
+                quote = ev.get("quote")
+                if not isinstance(raw, str) or not isinstance(quote, str):
+                    continue
+                start = raw.find(quote)
+                if start >= 0:
+                    ev["quote_start"] = start
+                    ev["quote_end"] = start + len(quote)
+
+
+def add_coverage(result, index):
+    """Machine-readable coverage and provenance for reviewers."""
+    sources = sorted({p["source_id"] for p in index.get("paragraphs", [])})
+    cross = 0
+    for edge in result["edges"]:
+        evs = edge.get("evidence") or []
+        if len({ev.get("source_id") for ev in evs}) > 1:
+            cross += 1
+    ocr_count = 0
+    for field in ("nodes", "edges", "merges", "queries"):
+        for item in result.get(field) or []:
+            ocr_count += sum(1 for ev in item.get("evidence") or []
+                             if ev.get("unverified_ocr"))
+    result["sources"] = result.get("sources") or sources
+    result["coverage"] = {
+        "entity_types": sorted({n.get("type") for n in result["nodes"]}),
+        "relation_types": sorted({e.get("type") for e in result["edges"]}),
+        "query_count": len(result["queries"]),
+        "source_count": len(sources),
+        "cross_paper_edges": cross,
+        "evidence_items": sum(len(x.get("evidence") or [])
+                              for x in result["nodes"] + result["edges"]),
+        "unverified_ocr_items": ocr_count,
+    }
+    result["provenance"] = {
+        "sources": index.get("sources", []),
+        "index": "materials.index.json",
+        "note": "source hashes/licenses are copied from corpus-manifest.json when supplied",
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True, help="case input directory")
@@ -101,6 +149,14 @@ def main() -> int:
             result[key] = value
     execute_queries(result)
     mark_ocr_evidence(result, index)
+    add_raw_offsets(result, index)
+    add_coverage(result, index)
+
+    if not result["nodes"]:
+        result["status"] = "unable"
+    elif not result["edges"] and result["status"] == "success":
+        result["status"] = "partial"
+        result["uncertainty"].append("No supported relations were extracted; nodes-only graph.")
 
     errors, warnings = lkg.validate_document(result, index, required)
     for warning in warnings:

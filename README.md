@@ -23,8 +23,15 @@ Local Claude Code testing: copy the directory to `~/.claude/skills/literature-kn
 
 ```bash
 export SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
+python "$SKILL_DIR/src/reproduce.py" --input /input --out /app/output --work /app/work
+# Preferred: the agent reads task.md and writes /app/work/graph_draft.json first.
+# Without that draft, the runner uses an explicitly marked baseline fallback.
+```
+
+Manual stages, when finer control is needed:
+
+```bash
 python "$SKILL_DIR/scripts/index_materials.py" --input /input --out /app/work/materials.index.json
-# agent reads task.md and writes /app/work/graph_draft.json
 python "$SKILL_DIR/scripts/finalize.py" --input /input \
   --index /app/work/materials.index.json \
   --draft /app/work/graph_draft.json --out /app/output/result.json
@@ -51,6 +58,8 @@ python "$SKILL_DIR/scripts/baseline_extract.py" --index /app/work/materials.inde
 | `validate_result.py` | Independent schema/evidence/numeric checks |
 | `query_graph.py` | `neighbors`, `evidence`, `search`, `path`, `stats` |
 | `check_package.py` | Frontmatter, file limits, UTF-8, portability, syntax |
+| `preflight_package.py` | Worker-style resource allowlist, top-level SKILL.md, no prepared results |
+| `src/reproduce.py` | Case runner: agent draft first, baseline fallback, CSV export |
 | `smoke_test.py` | Absolute-path example run from any cwd |
 | `export_graph.py` | CSV export (GraphML optional via `--graphml`) |
 | `update_graph.py` | Incremental update preserving old IDs |
@@ -58,7 +67,9 @@ python "$SKILL_DIR/scripts/baseline_extract.py" --index /app/work/materials.inde
 ## Output
 
 `/app/output/result.json`: `case_id`, `nodes`, `edges`, `merges`, `non_merges`,
-at least three executed `queries`, `status`, `uncertainty`, `changes`.
+at least three executed `queries`, `status`, `uncertainty`, `changes`, plus
+`coverage` and `provenance`. Evidence may include `strength`, `context` and raw
+`quote_start/quote_end`.
 
 Every node and edge carries `{source_id, paragraph_id, quote}` evidence. Cross-
 paper edges must state `conditions`. Numbers in query answers must appear in the

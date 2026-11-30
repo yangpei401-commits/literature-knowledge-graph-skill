@@ -82,6 +82,16 @@ OCR-derived paragraphs are marked `ocr: true` in the index. Every evidence item
 pointing to one must carry `unverified_ocr: true`; `finalize.py` adds this flag
 and an uncertainty note automatically, and validation rejects missing flags.
 
+Optional evidence fields: `strength` (`strong|moderate|weak|unverified`) and
+`context` (sample, condition, dataset or model instance). When the quote is
+verbatim in the paragraph's raw text, `finalize.py` adds `quote_start` and
+`quote_end`; validation checks those offsets against the raw text. Normalized
+matching is retained for line wrapping, ligatures and CJK OCR spacing.
+
+Top-level `coverage` reports entity/relation types, query count, source count,
+cross-paper edges and unverified OCR items. `provenance.sources` copies DOI,
+title, authors, license and source hash from `corpus-manifest.json` when present.
+
 ## Status
 
 - `success`: all required fields covered and validated.
