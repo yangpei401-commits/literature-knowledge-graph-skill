@@ -127,6 +127,10 @@ python "$SKILL_DIR/scripts/export_graph.py" --result /app/output/result.json \
   --out /app/output/graph
 ```
 
+Default output is CSV (`nodes.csv`, `edges.csv`, `evidence.csv`, `queries.csv`).
+`--graphml` additionally writes `graph.graphml`, but some evaluators reject
+GraphML as an unsupported resource type; use it only when the target accepts it.
+
 To add a new paper without renumbering existing nodes, write a new draft and run:
 
 ```bash

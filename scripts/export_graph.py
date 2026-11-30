@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export result.json to CSV tables and GraphML."""
+"""Export result.json to CSV tables; GraphML only when explicitly requested."""
 
 import argparse
 import csv
@@ -21,6 +21,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--result", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--graphml", action="store_true",
+                    help="also write graph.graphml (not accepted by every evaluator)")
     args = ap.parse_args()
 
     result = json.loads(Path(args.result).read_text(encoding="utf-8"))
@@ -53,24 +55,25 @@ def main() -> int:
                 "answer": q.get("answer"), "executed": q.get("executed")}
                for q in result.get("queries") or []])
 
-    graphml = ['<?xml version="1.0" encoding="UTF-8"?>',
-               '<graphml xmlns="http://graphml.graphdrawing.org/xmlns">',
-               '<key id="label" for="node" attr.name="label" attr.type="string"/>',
-               '<key id="kind" for="node" attr.name="type" attr.type="string"/>',
-               '<key id="relation" for="edge" attr.name="type" attr.type="string"/>',
-               '<key id="conditions" for="edge" attr.name="conditions" attr.type="string"/>',
-               '<graph edgedefault="directed">']
-    for node in nodes:
-        graphml.append(f'  <node id={quoteattr(str(node["id"]))}>'
-                       f'<data key="label">{escape(str(node.get("label") or ""))}</data>'
-                       f'<data key="kind">{escape(str(node.get("type") or ""))}</data></node>')
-    for edge in edges:
-        graphml.append(f'  <edge id={quoteattr(str(edge["id"]))} '
-                       f'source={quoteattr(str(edge["source"]))} target={quoteattr(str(edge["target"]))}>'
-                       f'<data key="relation">{escape(str(edge.get("type") or ""))}</data>'
-                       f'<data key="conditions">{escape(str(edge.get("conditions") or ""))}</data></edge>')
-    graphml.extend(['</graph>', '</graphml>'])
-    (out / "graph.graphml").write_text("\n".join(graphml), encoding="utf-8")
+    if args.graphml:
+        graphml = ['<?xml version="1.0" encoding="UTF-8"?>',
+                   '<graphml xmlns="http://graphml.graphdrawing.org/xmlns">',
+                   '<key id="label" for="node" attr.name="label" attr.type="string"/>',
+                   '<key id="kind" for="node" attr.name="type" attr.type="string"/>',
+                   '<key id="relation" for="edge" attr.name="type" attr.type="string"/>',
+                   '<key id="conditions" for="edge" attr.name="conditions" attr.type="string"/>',
+                   '<graph edgedefault="directed">']
+        for node in nodes:
+            graphml.append(f'  <node id={quoteattr(str(node["id"]))}>'
+                           f'<data key="label">{escape(str(node.get("label") or ""))}</data>'
+                           f'<data key="kind">{escape(str(node.get("type") or ""))}</data></node>')
+        for edge in edges:
+            graphml.append(f'  <edge id={quoteattr(str(edge["id"]))} '
+                           f'source={quoteattr(str(edge["source"]))} target={quoteattr(str(edge["target"]))}>'
+                           f'<data key="relation">{escape(str(edge.get("type") or ""))}</data>'
+                           f'<data key="conditions">{escape(str(edge.get("conditions") or ""))}</data></edge>')
+        graphml.extend(['</graph>', '</graphml>'])
+        (out / "graph.graphml").write_text("\n".join(graphml), encoding="utf-8")
 
     print(f"OK: {len(nodes)} nodes, {len(edges)} edges, {len(evidence_rows)} evidence rows")
     return 0

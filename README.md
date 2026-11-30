@@ -52,7 +52,7 @@ python "$SKILL_DIR/scripts/baseline_extract.py" --index /app/work/materials.inde
 | `query_graph.py` | `neighbors`, `evidence`, `search`, `path`, `stats` |
 | `check_package.py` | Frontmatter, file limits, UTF-8, portability, syntax |
 | `smoke_test.py` | Absolute-path example run from any cwd |
-| `export_graph.py` | CSV + GraphML export |
+| `export_graph.py` | CSV export (GraphML optional via `--graphml`) |
 | `update_graph.py` | Incremental update preserving old IDs |
 
 ## Output
