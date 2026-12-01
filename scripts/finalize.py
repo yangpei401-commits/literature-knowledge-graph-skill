@@ -171,9 +171,6 @@ def main() -> int:
             if result["status"] == "success":
                 result["status"] = "partial"
             result["uncertainty"].append("Coverage limits: " + "; ".join(reasons))
-            coverage["status_reasons"] = reasons
-        elif result["status"] == "success":
-            coverage["status_reasons"] = []
 
     errors, warnings = lkg.validate_document(result, index, required)
     for warning in warnings:

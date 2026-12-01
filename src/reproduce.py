@@ -10,6 +10,7 @@ import argparse
 import json
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,8 @@ def load_case(input_dir: Path):
     if not case_path.exists():
         return {}
     try:
-        return json.loads(case_path.read_text(encoding="utf-8"))
+        data = json.loads(case_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
 
@@ -29,12 +31,17 @@ def write_unable(out: Path, input_dir: Path, message: str) -> int:
     case = load_case(input_dir)
     case_id = case.get("case_id") or case.get("input_id") or "fixed-case"
     contract = case.get("output_contract") or case.get("outputContract") or {}
+    if not isinstance(contract, dict):
+        contract = {}
     if (input_dir / "output_contract.json").exists():
         try:
             external = json.loads((input_dir / "output_contract.json").read_text(encoding="utf-8"))
-            contract = contract or external
+            contract = contract or (external if isinstance(external, dict) else {})
         except (OSError, json.JSONDecodeError):
             contract = contract or {}
+    required = contract.get("required") if isinstance(contract, dict) else []
+    if not isinstance(required, list):
+        required = []
     result = {
         "case_id": case_id,
         "schema_version": "2.0",
@@ -54,7 +61,7 @@ def write_unable(out: Path, input_dir: Path, message: str) -> int:
         "provenance": {"sources": [], "index": None, "note": "no index produced"},
         "sources": [],
     }
-    for field in contract.get("required") or []:
+    for field in required:
         if field in result:
             continue
         if "notes" in field:
@@ -126,10 +133,15 @@ def main() -> int:
             graph = json.loads(draft.read_text(encoding="utf-8"))
             case = load_case(input_dir)
             contract = case.get("output_contract") or case.get("outputContract") or {}
+            if not isinstance(contract, dict):
+                contract = {}
             if (input_dir / "output_contract.json").exists():
                 external = json.loads((input_dir / "output_contract.json").read_text(encoding="utf-8"))
-                contract = contract or external
-            for field in contract.get("required") or []:
+                contract = contract or (external if isinstance(external, dict) else {})
+            required = contract.get("required") if isinstance(contract, dict) else []
+            if not isinstance(required, list):
+                required = []
+            for field in required:
                 if field in graph:
                     continue
                 if "notes" in field:
@@ -145,10 +157,11 @@ def main() -> int:
         result = out / "result.json"
         run("finalize.py", "--input", input_dir, "--index", index,
             "--draft", draft, "--out", result)
-    except SystemExit as exc:
+    except (SystemExit, Exception) as exc:
         log.write(f"ERROR: {exc}\n")
+        log.write(traceback.format_exc())
         log.flush()
-        return write_unable(out, input_dir, str(exc))
+        return write_unable(out, input_dir, f"{type(exc).__name__}: {exc}")
 
     try:
         run("review_report.py", "--result", result, "--out", work / "review.json")

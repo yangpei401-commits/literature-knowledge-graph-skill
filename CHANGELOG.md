@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+- Removed `coverage.status_reasons` from the result schema; status reasons are
+  recorded only in `uncertainty`, keeping the result compatible with strict
+  Judge schemas.
+- Added a broad exception guard in `src/reproduce.py`; any unexpected runner
+  error now produces a valid `status=unable` result with a traceback in run.log.
+- Hardened `output_contract` handling when the contract is not a mapping.
+
 ## 0.5.0
 
 - Expanded method extraction from model/architecture phrases, proposal wording
