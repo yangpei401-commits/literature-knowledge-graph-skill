@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+- Semantic extraction prompt with entity, evidence-strength, relation and
+  cross-paper alignment rules.
+- JATS author metadata becomes evidence-bound `researcher` paragraphs; DOCX
+  table rows are indexed without duplicating cell paragraphs.
+- Baseline adds researcher/task coverage, structured edge context and a
+  cross-paper mention query.
+- `review_report.py` reports coverage gaps, weak evidence and unresolved
+  alignment candidates.
+- `update_graph.py --canonicalize` applies recorded merges and redirects edges.
+- Results carry `schema_version` and `extraction_mode`.
+
 ## 0.2.0
 
 - Agent-written graph drafts are now preferred over the rule-based baseline.

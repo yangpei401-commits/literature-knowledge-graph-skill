@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Case runner: index -> agent draft (preferred) -> finalize -> export CSV.
+"""Case runner: index -> agent draft (preferred) -> finalize -> review -> CSV.
 
 The runner never uses the bundled example as a case answer. If no agent draft is
-available, the rule-based baseline is an explicit fallback marked in changes.
+available, the rule-based baseline is an explicit fallback. Any unrecoverable
+error is written as a valid status=unable result instead of crashing the worker.
 """
 
 import argparse
@@ -14,6 +15,62 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def load_case(input_dir: Path):
+    case_path = input_dir / "case.json"
+    if not case_path.exists():
+        return {}
+    try:
+        return json.loads(case_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def write_unable(out: Path, input_dir: Path, message: str) -> int:
+    case = load_case(input_dir)
+    case_id = case.get("case_id") or case.get("input_id") or "fixed-case"
+    contract = case.get("output_contract") or case.get("outputContract") or {}
+    if (input_dir / "output_contract.json").exists():
+        try:
+            external = json.loads((input_dir / "output_contract.json").read_text(encoding="utf-8"))
+            contract = contract or external
+        except (OSError, json.JSONDecodeError):
+            contract = contract or {}
+    result = {
+        "case_id": case_id,
+        "schema_version": "2.0",
+        "extraction_mode": "none",
+        "nodes": [],
+        "edges": [],
+        "merges": [],
+        "non_merges": [],
+        "queries": [],
+        "status": "unable",
+        "uncertainty": [message, "No evidence-bound graph could be produced; "
+                                 "no entity or relation was invented."],
+        "changes": ["runner wrote status=unable after an unrecoverable error"],
+        "coverage": {"entity_types": [], "relation_types": [], "query_count": 0,
+                     "source_count": 0, "cross_paper_edges": 0,
+                     "evidence_items": 0, "unverified_ocr_items": 0},
+        "provenance": {"sources": [], "index": None, "note": "no index produced"},
+        "sources": [],
+    }
+    for field in contract.get("required") or []:
+        if field in result:
+            continue
+        if "notes" in field:
+            result[field] = ["Unable to build a graph; human review required."]
+        elif field.endswith("s"):
+            result[field] = []
+        else:
+            result[field] = "not available"
+        result["changes"].append(f"filled missing contract field {field} explicitly")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2),
+                                    encoding="utf-8")
+    print(out / "result.json")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default="/input")
@@ -22,7 +79,7 @@ def main() -> int:
     ap.add_argument("--draft", default=None,
                     help="agent-written graph_draft.json; auto-detect /app/work/graph_draft.json")
     ap.add_argument("--require-agent", action="store_true",
-                    help="fail instead of using the baseline fallback")
+                    help="write unable instead of using the baseline fallback")
     args = ap.parse_args()
 
     input_dir = Path(args.input)
@@ -44,26 +101,59 @@ def main() -> int:
             raise SystemExit(f"{script} failed ({proc.returncode}); see {work / 'run.log'}")
 
     if not input_dir.exists():
-        raise SystemExit(f"input directory does not exist: {input_dir}")
-    index = work / "materials.index.json"
-    run("index_materials.py", "--input", input_dir, "--out", index)
+        log.write(f"ERROR: input directory does not exist: {input_dir}\n")
+        log.flush()
+        return write_unable(out, input_dir, f"input directory does not exist: {input_dir}")
 
-    draft = Path(args.draft) if args.draft else work / "graph_draft.json"
-    if not draft.exists():
-        if args.require_agent:
-            raise SystemExit("no agent graph_draft.json; refusing to substitute the baseline")
-        case_id = "fixed-case"
-        case_path = input_dir / "case.json"
-        if case_path.exists():
-            case = json.loads(case_path.read_text(encoding="utf-8"))
+    try:
+        index = work / "materials.index.json"
+        run("index_materials.py", "--input", input_dir, "--out", index)
+
+        draft = Path(args.draft) if args.draft else work / "graph_draft.json"
+        used_baseline = False
+        if not draft.exists():
+            if args.require_agent:
+                raise SystemExit("no agent graph_draft.json; baseline fallback disabled")
+            case_id = "fixed-case"
+            case = load_case(input_dir)
             case_id = case.get("case_id") or case.get("input_id") or case_id
-        draft = work / "graph_draft.baseline.json"
-        run("baseline_extract.py", "--index", index, "--out", draft, "--case-id", case_id)
-        log.write("WARNING: baseline fallback used; this is not a substitute for reading.\n")
+            draft = work / "graph_draft.baseline.json"
+            run("baseline_extract.py", "--index", index, "--out", draft, "--case-id", case_id)
+            used_baseline = True
+            log.write("WARNING: baseline fallback used; this is not a substitute for reading.\n")
 
-    result = out / "result.json"
-    run("finalize.py", "--input", input_dir, "--index", index,
-        "--draft", draft, "--out", result)
+        if used_baseline:
+            graph = json.loads(draft.read_text(encoding="utf-8"))
+            case = load_case(input_dir)
+            contract = case.get("output_contract") or case.get("outputContract") or {}
+            if (input_dir / "output_contract.json").exists():
+                external = json.loads((input_dir / "output_contract.json").read_text(encoding="utf-8"))
+                contract = contract or external
+            for field in contract.get("required") or []:
+                if field in graph:
+                    continue
+                if "notes" in field:
+                    graph[field] = ["Baseline fallback; human review required before claims."]
+                elif field.endswith("s"):
+                    graph[field] = []
+                else:
+                    graph[field] = "not provided by baseline fallback"
+                graph.setdefault("changes", []).append(
+                    f"filled missing contract field {field} explicitly")
+            draft.write_text(json.dumps(graph, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        result = out / "result.json"
+        run("finalize.py", "--input", input_dir, "--index", index,
+            "--draft", draft, "--out", result)
+    except SystemExit as exc:
+        log.write(f"ERROR: {exc}\n")
+        log.flush()
+        return write_unable(out, input_dir, str(exc))
+
+    try:
+        run("review_report.py", "--result", result, "--out", work / "review.json")
+    except SystemExit as exc:
+        log.write(f"WARNING: review report skipped: {exc}\n")
     try:
         run("export_graph.py", "--result", result, "--out", out / "graph")
     except SystemExit as exc:

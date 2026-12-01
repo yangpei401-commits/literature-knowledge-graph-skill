@@ -93,7 +93,8 @@ export SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
    Check that every source has a `source_id` and every paragraph a
    `paragraph_id`. Record gaps instead of inventing IDs.
 2. Read `task.md`; list the required entity types, relation types, queries and
-   evidence scope.
+   evidence scope. For semantic extraction, follow
+   `prompts/semantic-extraction.md`; do not substitute keyword rules for reading.
 3. Only if the agent cannot extract reliably, run the rule-based fallback and
    label it as a baseline:
    ```bash
@@ -121,6 +122,8 @@ export SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
    ```
 8. Run at least three real queries and record their outputs:
    ```bash
+   python "$SKILL_DIR/scripts/review_report.py" --result /app/output/result.json \
+     --out /app/work/review.json
    python "$SKILL_DIR/scripts/query_graph.py" --result /app/output/result.json neighbors NODE_ID
    python "$SKILL_DIR/scripts/query_graph.py" --result /app/output/result.json evidence EDGE_ID
    python "$SKILL_DIR/scripts/query_graph.py" --result /app/output/result.json search TERM

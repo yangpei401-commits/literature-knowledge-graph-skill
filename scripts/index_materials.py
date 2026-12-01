@@ -127,6 +127,24 @@ def parse_xml(path: Path, paragraphs, sources):
             title = norm("".join(node.itertext()))
             break
     sources.setdefault(sid, {"source_id": sid, "doi": doi, "title": title})
+    authors = []
+    for node in root.iter():
+        if xml_name(node.tag) != "contrib":
+            continue
+        surname = given = ""
+        for child in node.iter():
+            if xml_name(child.tag) == "surname":
+                surname = (child.text or "").strip()
+            elif xml_name(child.tag) == "given-names":
+                given = (child.text or "").strip()
+        label = " ".join(part for part in (given, surname) if part)
+        if label and label not in authors:
+            authors.append(label)
+            paragraphs.append({"source_id": sid,
+                               "paragraph_id": f"contrib{len(authors)}",
+                               "text": norm(label), "raw": label, "kind": "author"})
+    if authors:
+        sources[sid]["authors"] = authors
     count = 0
     for node in root.iter():
         name = xml_name(node.tag)
@@ -246,8 +264,27 @@ def parse_docx(path: Path, paragraphs, sources):
         return
     sid = path.stem
     sources.setdefault(sid, {"source_id": sid, "title": path.stem})
+    table_paragraphs = set()
+    table_no = 0
+    for table in root.iter(f"{ns}tbl"):
+        table_no += 1
+        row_no = 0
+        for row in table.iter(f"{ns}tr"):
+            cells = []
+            for cell in row.iter(f"{ns}tc"):
+                cells.append(norm("".join(n.text or "" for n in cell.iter(f"{ns}t"))))
+                table_paragraphs.update(id(p) for p in cell.iter(f"{ns}p"))
+            raw = " | ".join(cell for cell in cells if cell)
+            if not raw:
+                continue
+            row_no += 1
+            paragraphs.append({"source_id": sid,
+                               "paragraph_id": f"tbl{table_no}-r{row_no}",
+                               "text": norm(raw), "raw": raw, "kind": "table_row"})
     idx = 0
     for para in root.iter(f"{ns}p"):
+        if id(para) in table_paragraphs:
+            continue
         raw = "".join(node.text or "" for node in para.iter(f"{ns}t"))
         text = norm(raw)
         if len(text) < 2:

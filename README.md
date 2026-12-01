@@ -58,11 +58,12 @@ python "$SKILL_DIR/scripts/baseline_extract.py" --index /app/work/materials.inde
 | `validate_result.py` | Independent schema/evidence/numeric checks |
 | `query_graph.py` | `neighbors`, `evidence`, `search`, `path`, `stats` |
 | `check_package.py` | Frontmatter, file limits, UTF-8, portability, syntax |
+| `review_report.py` | Coverage gaps, weak evidence and cross-paper alignment candidates |
+| `update_graph.py --canonicalize` | Apply recorded merges, redirect edges, drop merged nodes |
 | `preflight_package.py` | Worker-style resource allowlist, top-level SKILL.md, no prepared results |
 | `src/reproduce.py` | Case runner: agent draft first, baseline fallback, CSV export |
 | `smoke_test.py` | Absolute-path example run from any cwd |
 | `export_graph.py` | CSV export (GraphML optional via `--graphml`) |
-| `update_graph.py` | Incremental update preserving old IDs |
 
 ## Output
 

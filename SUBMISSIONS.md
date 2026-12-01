@@ -8,7 +8,8 @@
 | 128464 | Precheck failed | Removed `trace/` from outputs; trace is supplied only through CLI `traces/`. |
 | 129387 | Precheck failed | Added top-level `SKILL.md`, `scripts/` and `references/` to outputs. |
 | 129396 | 53/100, partial, final | Full worker grading succeeded; quality limited by baseline-style output. |
+| 129772 | 54.3333/100, partial, final | v0.2 packaging and coverage; only +1.33, so extraction quality remains the bottleneck. |
 
-No failed precheck consumed submission quota. The next submission uses the 0.2.0
-packaging rules: no prepared case result, no unsupported resource types, and a
-top-level `SKILL.md`.
+No failed precheck consumed submission quota. The next submission uses the 0.3.0
+rules: semantic prompt, researcher/task coverage, review report, no prepared
+case result and no unsupported resource types.

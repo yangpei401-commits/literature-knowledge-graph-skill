@@ -27,6 +27,8 @@ TOKEN_STOP = {"the", "a", "an", "this", "these", "for", "of", "and", "or"}
 METRIC_NAME = re.compile(r"\b(BLEU|F1|accuracy|perplexity|precision|recall|AUC|loss)\b", re.I)
 TASK = re.compile(r"\b(?i:task|benchmark|dataset)\s+([A-Z][A-Za-z0-9_-]*)")
 TASK_CN = re.compile(r"(?:任务|基准|数据集)\s*([A-Za-z][A-Za-z0-9_-]*|[一二三四五六七八九十]+)")
+TASK_PHRASE = re.compile(r"\b(?:we|this paper|this study)\s+(?:study|investigate|examine|evaluate|assess|propose|present|develop)\s+([^.;]{3,80})", re.I)
+TASK_PHRASE_CN = re.compile(r"(?:本文|本研究|我们)(?:研究|提出|评估|构建|分析)([^。；]{2,60})")
 NEGATIVE = re.compile(r"fail|limited|contradict|however|in contrast|not suitable|不适用|失败|受限|相反", re.I)
 COMPARE = re.compile(r"whereas|compared (?:with|to)|unlike|in contrast|相比|相比之下|与之相反", re.I)
 DIRECT_OUT = re.compile(
@@ -79,12 +81,19 @@ def main() -> int:
             return
         edges.append({"id": f"e{len(edges) + 1}", "type": kind, "source": src,
                       "target": dst, "conditions": conditions,
+                      "context": {"source_ids": [source_id],
+                                  "comparison": "same_paper",
+                                  "conditions": conditions},
                       "evidence": [{"source_id": source_id,
                                     "paragraph_id": paragraph_id, "quote": quote,
                                     "strength": "weak", "context": f"same paper: {source_id}"}]})
 
     for para in index.get("paragraphs", []):
         sid, pid = str(para["source_id"]), str(para["paragraph_id"])
+        if para.get("kind") == "author":
+            add_node("researcher", str(para.get("raw") or para["text"]), sid, pid,
+                     str(para.get("raw") or para["text"]))
+            continue
         for sentence in sentences(para["text"]):
             methods = [m.group(0) for m in METHOD.finditer(sentence)]
             methods += [m.group(0) for m in METHOD_CN.finditer(sentence)]
@@ -97,7 +106,10 @@ def main() -> int:
             samples = list(dict.fromkeys(s.strip() for s in samples if keep_match(s)))
             tasks = [m.group(0) for m in TASK.finditer(sentence)]
             tasks += [m.group(0) for m in TASK_CN.finditer(sentence)]
-            tasks = list(dict.fromkeys(t.strip() for t in tasks if keep_match(t)))
+            tasks += [m.group(1) for m in TASK_PHRASE.finditer(sentence)]
+            tasks += [m.group(1) for m in TASK_PHRASE_CN.finditer(sentence)]
+            tasks = list(dict.fromkeys(t.strip(" ,，") for t in tasks
+                                       if t.strip() and len(t.strip()) <= 80))
             metric_names = list(dict.fromkeys(m.group(0) for m in METRIC_NAME.finditer(sentence)))
             m_ids = [add_node("method", m, sid, pid, sentence) for m in methods]
             met_ids = [add_node("metric", m, sid, pid, sentence) for m in metrics]
@@ -159,6 +171,25 @@ def main() -> int:
                    and any(n["id"] == e["target"] and n["type"] == "material" for n in node_list)]
     supports = [e for e in edges if e["type"] == "supports"]
     labels = {n["id"]: n["label"] for n in node_list}
+
+    shared = []
+    for label, group in by_label.items():
+        sources = {n["evidence"][0]["source_id"] for n in group}
+        if len(group) >= 2 and len(sources) >= 2:
+            shared.append((label, group))
+    if shared:
+        label, group = shared[0]
+        evs = [n["evidence"][0] for n in group[:2]]
+        queries.append({
+            "id": "q-cross",
+            "question": f"Which papers mention {label}, and are they the same object?",
+            "command": f"search {label}",
+            "result_nodes": [n["id"] for n in group[:2]],
+            "result_edges": [],
+            "answer": f"{label} appears in {evs[0]['source_id']} and {evs[1]['source_id']}; "
+                      "the graph keeps the mentions separate unless a merge basis is recorded.",
+            "evidence": evs,
+        })
 
     if uses_metric:
         e = uses_metric[0]
@@ -233,6 +264,8 @@ def main() -> int:
         status = "partial"
     draft = {
         "case_id": args.case_id or "baseline-case",
+        "schema_version": "2.0",
+        "extraction_mode": "baseline",
         "nodes": node_list,
         "edges": edges,
         "merges": [],

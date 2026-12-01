@@ -135,6 +135,8 @@ def main() -> int:
     draft = normalize_ids(draft)
     result = {
         "case_id": draft.get("case_id"),
+        "schema_version": draft.get("schema_version") or "2.0",
+        "extraction_mode": draft.get("extraction_mode") or "agent_draft",
         "nodes": draft.get("nodes") or [],
         "edges": draft.get("edges") or [],
         "merges": draft.get("merges") or [],

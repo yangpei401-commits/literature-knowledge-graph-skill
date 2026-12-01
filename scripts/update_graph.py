@@ -33,11 +33,42 @@ def next_id(items, prefix):
     return max(numbers, default=0) + 1
 
 
+def canonicalize(result):
+    """Apply recorded merges: redirect edges and drop merged nodes."""
+    by_id = {n["id"]: n for n in result.get("nodes") or []}
+    removed = set()
+    for merge in result.get("merges") or []:
+        kept = merge.get("kept")
+        if kept not in by_id:
+            continue
+        target = by_id[kept]
+        for old_id in merge.get("merged") or []:
+            if old_id == kept or old_id not in by_id:
+                continue
+            old = by_id[old_id]
+            merge_evidence(target, old)
+            target["aliases"] = sorted(set((target.get("aliases") or [])
+                                           + (old.get("aliases") or []) + [old.get("label")]))
+            removed.add(old_id)
+    if not removed:
+        return result
+    result["nodes"] = [n for n in result["nodes"] if n["id"] not in removed]
+    for edge in result.get("edges") or []:
+        edge["source"] = next((m["kept"] for m in result.get("merges") or []
+                               if edge.get("source") in (m.get("merged") or [])), edge["source"])
+        edge["target"] = next((m["kept"] for m in result.get("merges") or []
+                               if edge.get("target") in (m.get("merged") or [])), edge["target"])
+    result["edges"] = [e for e in result.get("edges") or [] if e.get("source") != e.get("target")]
+    return result
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
     ap.add_argument("--draft", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--canonicalize", action="store_true",
+                    help="apply recorded merges and drop merged nodes")
     args = ap.parse_args()
 
     base = json.loads(Path(args.base).read_text(encoding="utf-8"))
@@ -131,6 +162,12 @@ def main() -> int:
     result["status"] = draft.get("status") or result.get("status") or "partial"
     result["uncertainty"] = list(result.get("uncertainty") or []) + list(draft.get("uncertainty") or [])
     result["changes"] = changes
+
+    if args.canonicalize:
+        before = len(result["nodes"])
+        result = canonicalize(result)
+        if len(result["nodes"]) < before:
+            result["changes"].append("canonicalized recorded merges")
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
