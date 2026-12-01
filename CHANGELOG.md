@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Runner writes a valid `status=unable` result for missing input, empty material
+  and unrecoverable extraction/validation errors instead of crashing.
+- `review_report.py` treats both directions of merge/non-merge decisions as
+  resolved and no longer reports them as open candidates.
+- Contract-required fields are filled explicitly only on the baseline path; the
+  agent path still has to supply them.
+
 ## 0.3.0
 
 - Semantic extraction prompt with entity, evidence-strength, relation and

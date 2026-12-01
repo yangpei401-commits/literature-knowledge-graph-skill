@@ -70,7 +70,8 @@ python "$SKILL_DIR/scripts/baseline_extract.py" --index /app/work/materials.inde
 `/app/output/result.json`: `case_id`, `nodes`, `edges`, `merges`, `non_merges`,
 at least three executed `queries`, `status`, `uncertainty`, `changes`, plus
 `coverage` and `provenance`. Evidence may include `strength`, `context` and raw
-`quote_start/quote_end`.
+`quote_start/quote_end`. Missing or unparseable input yields a valid
+`status=unable` result rather than a crash.
 
 Every node and edge carries `{source_id, paragraph_id, quote}` evidence. Cross-
 paper edges must state `conditions`. Numbers in query answers must appear in the

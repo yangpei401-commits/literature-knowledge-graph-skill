@@ -24,9 +24,13 @@ def main() -> int:
 
     decided = set()
     for merge in result.get("merges") or []:
-        decided.add((merge.get("kept"), tuple(sorted(merge.get("merged") or []))))
+        kept = merge.get("kept")
+        for merged in merge.get("merged") or []:
+            decided.add((kept, merged))
+            decided.add((merged, kept))
     for pair in result.get("non_merges") or []:
         decided.add((pair.get("a"), pair.get("b")))
+        decided.add((pair.get("b"), pair.get("a")))
 
     candidates = []
     for label, group in labels.items():
