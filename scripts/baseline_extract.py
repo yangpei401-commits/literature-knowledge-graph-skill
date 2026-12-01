@@ -25,6 +25,12 @@ CONCLUSION_PREFIX = re.compile(
 SENTENCE = re.compile(r"(?<=[。！？])\s*|(?<=[.!?])\s+")
 TOKEN_STOP = {"the", "a", "an", "this", "these", "for", "of", "and", "or"}
 METRIC_NAME = re.compile(r"\b(BLEU|F1|accuracy|perplexity|precision|recall|AUC|loss)\b", re.I)
+MODEL_PHRASE = re.compile(r"\b([A-Z][A-Za-z0-9-]{1,30})\s+(?:model|architecture|network)\b")
+PROPOSE_NAME = re.compile(
+    r"\b(?:propose|present|introduce|develop)\s+(?:a|an|the)?\s*(?:new\s+)?"
+    r"(?:[A-Za-z-]+\s+){0,5}([A-Z][A-Za-z0-9-]{1,30})\b", re.I)
+RESULT_VERB = re.compile(
+    r"\b(?:report|achiev|measur|obtain|reach|improv|outperform|surpass|exceed)\w*\b", re.I)
 TASK = re.compile(r"\b(?i:task|benchmark|dataset)\s+([A-Z][A-Za-z0-9_-]*)")
 TASK_CN = re.compile(r"(?:任务|基准|数据集)\s*([A-Za-z][A-Za-z0-9_-]*|[一二三四五六七八九十]+)")
 TASK_PHRASE = re.compile(r"\b(?:we|this paper|this study)\s+(?:study|investigate|examine|evaluate|assess|propose|present|develop)\s+([^.;]{3,80})", re.I)
@@ -34,6 +40,46 @@ COMPARE = re.compile(r"whereas|compared (?:with|to)|unlike|in contrast|相比|�
 DIRECT_OUT = re.compile(
     r"\b([A-Z][A-Za-z0-9_-]*)\s+(?:outperforms?|surpasses|exceeds)\s+(?:the\s+)?([A-Z][A-Za-z0-9_-]*)")
 NAME_STOP = {"The", "This", "It", "We", "Our", "A", "An", "These", "Those"}
+METHOD_STOP = {
+    "architecture", "architectures", "model", "models", "method", "methods",
+    "approach", "approaches", "system", "systems", "network", "networks",
+    "table", "tables", "figure", "figures", "appendix", "section", "task",
+    "tasks", "result", "results", "language", "reading", "neural", "our",
+    "primarily", "using", "based", "this", "these", "the", "variations",
+    "variation", "dev", "test", "train", "training", "base", "big", "small",
+    "large", "settings", "hyperparameters", "experiments", "experiment",
+}
+DATASET_NAMES = {
+    "glue", "squad", "squad2", "mnli", "sst-2", "cola", "rte", "wnli",
+    "sts-b", "qqp", "mrpc", "imdb", "wikitext", "ptb", "conll",
+}
+TASK_STOP = {
+    "these results", "this procedure", "the impact", "a new simple",
+    "the transformer", "the model", "the task", "the benchmark",
+}
+
+
+def keep_method(label: str) -> bool:
+    value = label.strip()
+    low = value.lower()
+    if len(value) < 1 or low in METHOD_STOP:
+        return False
+    if low in DATASET_NAMES or re.fullmatch(r"[A-Z]{2}-[A-Z]{2}", value):
+        return False
+    if any(word in low for word in ("table", "figure", "appendix", "architecture")):
+        return False
+    return keep_match(value)
+
+
+def keep_task(label: str) -> bool:
+    low = label.strip().lower()
+    if not low or len(low) > 80 or low in TASK_STOP:
+        return False
+    if any(low.startswith(prefix) for prefix in TASK_STOP):
+        return False
+    if any(word in low for word in ("architecture", "model", "method", "table", "figure")):
+        return False
+    return True
 
 
 def keep_match(label: str) -> bool:
@@ -49,6 +95,14 @@ def conclusion_label(sentence: str) -> str:
 
 def sentences(text):
     return [s.strip() for s in SENTENCE.split(text) if len(s.strip()) >= 8]
+
+
+def strength_for(sentence: str) -> str:
+    if RESULT_VERB.search(sentence) and re.search(r"\d", sentence):
+        return "strong"
+    if CONCLUSION.search(sentence):
+        return "moderate"
+    return "weak"
 
 
 def main() -> int:
@@ -70,7 +124,8 @@ def main() -> int:
         nodes[key] = {"id": nid, "type": kind, "label": label, "aliases": [],
                       "evidence": [{"source_id": source_id,
                                     "paragraph_id": paragraph_id, "quote": quote,
-                                    "strength": "weak", "context": f"same paper: {source_id}"}]}
+                                    "strength": strength_for(quote),
+                                    "context": f"same paper: {source_id}"}]}
         by_label.setdefault(label.lower(), []).append(nodes[key])
         return nid
 
@@ -86,7 +141,8 @@ def main() -> int:
                                   "conditions": conditions},
                       "evidence": [{"source_id": source_id,
                                     "paragraph_id": paragraph_id, "quote": quote,
-                                    "strength": "weak", "context": f"same paper: {source_id}"}]})
+                                    "strength": strength_for(quote),
+                                    "context": f"same paper: {source_id}"}]})
 
     for para in index.get("paragraphs", []):
         sid, pid = str(para["source_id"]), str(para["paragraph_id"])
@@ -94,14 +150,18 @@ def main() -> int:
             add_node("researcher", str(para.get("raw") or para["text"]), sid, pid,
                      str(para.get("raw") or para["text"]))
             continue
+        para_method_ids = []
         for sentence in sentences(para["text"]):
-            methods = [m.group(0) for m in METHOD.finditer(sentence)]
+            methods = [m.group(1) for m in METHOD.finditer(sentence)]
             methods += [m.group(0) for m in METHOD_CN.finditer(sentence)]
-            metrics = [m.group(0) for m in METRIC.finditer(sentence)]
+            methods += [m.group(1) for m in MODEL_PHRASE.finditer(sentence)]
+            methods += [m.group(1) for m in PROPOSE_NAME.finditer(sentence)]
+            metrics = [m.group(1) for m in METRIC.finditer(sentence)]
             metrics += [m.group(0) for m in METRIC_CN.finditer(sentence)]
-            samples = [m.group(0) for m in SAMPLE.finditer(sentence)]
+            samples = [m.group(1) for m in SAMPLE.finditer(sentence)]
             samples += [m.group(0) for m in SAMPLE_CN.finditer(sentence)]
-            methods = list(dict.fromkeys(m.strip() for m in methods if keep_match(m)))
+            methods = list(dict.fromkeys(m.strip() for m in methods
+                                         if keep_method(m)))
             metrics = list(dict.fromkeys(m.strip() for m in metrics if keep_match(m)))
             samples = list(dict.fromkeys(s.strip() for s in samples if keep_match(s)))
             tasks = [m.group(0) for m in TASK.finditer(sentence)]
@@ -109,15 +169,17 @@ def main() -> int:
             tasks += [m.group(1) for m in TASK_PHRASE.finditer(sentence)]
             tasks += [m.group(1) for m in TASK_PHRASE_CN.finditer(sentence)]
             tasks = list(dict.fromkeys(t.strip(" ,，") for t in tasks
-                                       if t.strip() and len(t.strip()) <= 80))
+                                       if t.strip() and keep_task(t)))
             metric_names = list(dict.fromkeys(m.group(0) for m in METRIC_NAME.finditer(sentence)))
             m_ids = [add_node("method", m, sid, pid, sentence) for m in methods]
+            para_method_ids = list(dict.fromkeys(para_method_ids + m_ids))
+            active_methods = m_ids or para_method_ids
             met_ids = [add_node("metric", m, sid, pid, sentence) for m in metrics]
             met_ids += [add_node("metric", m, sid, pid, sentence) for m in metric_names]
             sample_ids = [add_node("material", s, sid, pid, sentence) for s in samples]
             task_ids = [add_node("task", t, sid, pid, sentence) for t in tasks]
 
-            for m_id in m_ids:
+            for m_id in active_methods:
                 for met_id in met_ids:
                     add_edge("uses", m_id, met_id, sentence, sid, pid)
                 for sample_id in sample_ids:
@@ -126,25 +188,28 @@ def main() -> int:
                 for task_id in task_ids:
                     add_edge("uses", m_id, task_id, sentence, sid, pid,
                              conditions=f"same paper: {sid}")
-            if COMPARE.search(sentence) and len(m_ids) >= 2:
-                add_edge("compares", m_ids[0], m_ids[1], sentence, sid, pid,
+            compare_methods = list(dict.fromkeys(m_ids + para_method_ids))
+            if COMPARE.search(sentence) and len(compare_methods) >= 2:
+                add_edge("compares", compare_methods[0], compare_methods[1], sentence, sid, pid,
                          conditions=f"comparative wording; same paper: {sid}")
             for hit in DIRECT_OUT.finditer(sentence):
                 left, right = hit.group(1), hit.group(2)
                 if left in NAME_STOP or right in NAME_STOP or left == right:
                     continue
+                if not (keep_method(left) and keep_method(right)):
+                    continue
                 left_id = add_node("method", left, sid, pid, sentence)
                 right_id = add_node("method", right, sid, pid, sentence)
                 add_edge("outperforms", left_id, right_id, sentence, sid, pid,
                          conditions=f"direct comparative wording; same paper: {sid}")
-            if OUTPERFORM.search(sentence) and len(m_ids) >= 2:
-                add_edge("outperforms", m_ids[0], m_ids[1], sentence, sid, pid,
+            if OUTPERFORM.search(sentence) and len(active_methods) >= 2:
+                add_edge("outperforms", active_methods[0], active_methods[1], sentence, sid, pid,
                          conditions=f"same paper: {sid}; relative claim as stated")
-            if CONCLUSION.search(sentence) and m_ids:
+            if CONCLUSION.search(sentence):
                 label = conclusion_label(sentence)
                 c_id = add_node("conclusion", label, sid, pid, sentence)
                 relation = "contradicts" if NEGATIVE.search(sentence) else "supports"
-                for m_id in m_ids:
+                for m_id in list(dict.fromkeys(m_ids + para_method_ids)):
                     add_edge(relation, m_id, c_id, sentence, sid, pid,
                              conditions=f"rule-based link from wording; same paper: {sid}")
 

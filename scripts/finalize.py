@@ -156,9 +156,24 @@ def main() -> int:
 
     if not result["nodes"]:
         result["status"] = "unable"
-    elif not result["edges"] and result["status"] == "success":
-        result["status"] = "partial"
-        result["uncertainty"].append("No supported relations were extracted; nodes-only graph.")
+    else:
+        coverage = result["coverage"]
+        reasons = []
+        if len(result["edges"]) < max(1, len(result["nodes"]) // 4):
+            reasons.append("edge count is low relative to node count")
+        if len(coverage["entity_types"]) < 4:
+            reasons.append("fewer than four entity types are covered")
+        if len(coverage["relation_types"]) < 3:
+            reasons.append("fewer than three relation types are covered")
+        if coverage["source_count"] >= 2 and coverage["cross_paper_edges"] == 0:
+            reasons.append("no cross-paper edge is supported by evidence")
+        if reasons:
+            if result["status"] == "success":
+                result["status"] = "partial"
+            result["uncertainty"].append("Coverage limits: " + "; ".join(reasons))
+            coverage["status_reasons"] = reasons
+        elif result["status"] == "success":
+            coverage["status_reasons"] = []
 
     errors, warnings = lkg.validate_document(result, index, required)
     for warning in warnings:

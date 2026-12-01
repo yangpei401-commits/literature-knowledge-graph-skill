@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- Expanded method extraction from model/architecture phrases, proposal wording
+  and cross-sentence paragraph context; relation extraction now covers
+  `uses/compares/outperforms/supports/contradicts` where the text supports it.
+- Added method/task stopword and dataset filters to reduce label noise.
+- Evidence strength is assigned from direct numeric results versus interpretation.
+- `finalize.py` downgrades `success` to `partial` when edge/type coverage is thin
+  or when two papers have no evidence-backed cross-paper edge, with explicit
+  `coverage.status_reasons`.
+
 ## 0.4.0
 
 - Runner writes a valid `status=unable` result for missing input, empty material
